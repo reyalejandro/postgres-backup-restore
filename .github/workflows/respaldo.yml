@@ -30,7 +30,9 @@ jobs:
         run: bash scripts/demo.sh
       - name: Logs si algo falló
         if: failure()
+        env: { PG_CLAVE: x, S3_ACCESS_KEY: x, S3_SECRET_KEY: x, AGE_PUBLICA: x } # sólo para que compose lea el archivo
         run: docker compose logs --no-color | tail -100
       - name: Apagar
         if: always()
+        env: { PG_CLAVE: x, S3_ACCESS_KEY: x, S3_SECRET_KEY: x, AGE_PUBLICA: x }
         run: docker compose down -v

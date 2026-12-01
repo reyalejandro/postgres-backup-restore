@@ -12,7 +12,8 @@ export AGE_PUBLICA=placeholder
 
 docker compose build -q respaldo
 [ -s claves/respaldo.agekey ] || docker compose run --rm --no-deps -T --entrypoint age-keygen respaldo 2>/dev/null > claves/respaldo.agekey
-export AGE_PUBLICA=$(grep -o 'age1[0-9a-z]*' claves/respaldo.agekey)
+AGE_PUBLICA=$(grep -o 'age1[0-9a-z]*' claves/respaldo.agekey)
+export AGE_PUBLICA
 echo "Clave pública: ${AGE_PUBLICA}"
 
 docker compose up -d --wait origen destino s3
@@ -27,6 +28,7 @@ echo "== 3. Comparación origen / destino"
 ejecutar comparar.sh origen destino
 
 echo "== 4. Un respaldo alterado tiene que ser rechazado"
+# shellcheck disable=SC2016 # las variables se expanden adentro del contenedor, no acá
 ejecutar bash -c '
   s3() { aws --endpoint-url "$S3_ENDPOINT" "$@"; }
   k=$(s3 s3api list-objects-v2 --bucket "$S3_BUCKET" --query "sort_by(Contents,&LastModified)[-1].Key" --output text)
@@ -38,6 +40,11 @@ set +e
 ejecutar restaurar.sh destino /claves/respaldo.agekey
 codigo=$?
 set -e
-[ "$codigo" = 2 ] && echo "Rechazado como corresponde (código 2)." || { echo "El respaldo alterado NO fue rechazado (código ${codigo})" >&2; exit 1; }
+if [ "$codigo" = 2 ]; then
+  echo "Rechazado como corresponde (código 2)."
+else
+  echo "El respaldo alterado NO fue rechazado (código ${codigo})" >&2
+  exit 1
+fi
 
 echo "Demostración completa: respaldo cifrado, restauración idéntica y detección de alteraciones."

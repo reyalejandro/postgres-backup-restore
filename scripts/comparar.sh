@@ -10,4 +10,9 @@ consulta="SELECT string_agg(t || ':' || n || ':' || h, ' ' ORDER BY t) FROM (
 ) x"
 a=$(psql -h "$origen" -tAc "$consulta"); b=$(psql -h "$destino" -tAc "$consulta")
 echo "origen:  $a"; echo "destino: $b"
-[ "$a" = "$b" ] && echo "Restauración idéntica al origen." || { echo "La restauración NO coincide con el origen" >&2; exit 1; }
+if [ "$a" = "$b" ]; then
+  echo "Restauración idéntica al origen."
+else
+  echo "La restauración NO coincide con el origen" >&2
+  exit 1
+fi
