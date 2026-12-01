@@ -1,0 +1,49 @@
+# Entorno completo: base de origen con datos, almacenamiento S3 (Moto), base vacía para restaurar y la
+# herramienta de respaldo. En producción el S3 sería Cloudflare R2 o AWS S3; el script no cambia.
+services:
+  origen:
+    image: postgres:18.7-bookworm
+    environment:
+      POSTGRES_DB: tienda
+      POSTGRES_USER: tienda
+      POSTGRES_PASSWORD: ${PG_CLAVE:?Falta PG_CLAVE}
+    volumes:
+      - ./datos/semilla.sql:/docker-entrypoint-initdb.d/semilla.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tienda -d tienda"]
+      interval: 2s
+      retries: 30
+
+  destino:
+    image: postgres:18.7-bookworm
+    environment:
+      POSTGRES_DB: tienda
+      POSTGRES_USER: tienda
+      POSTGRES_PASSWORD: ${PG_CLAVE:?Falta PG_CLAVE}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tienda -d tienda"]
+      interval: 2s
+      retries: 30
+
+  s3:
+    image: motoserver/moto:5.2.6
+
+  respaldo:
+    build: .
+    depends_on:
+      origen: { condition: service_healthy }
+      destino: { condition: service_healthy }
+      s3: { condition: service_started }
+    environment:
+      PGUSER: tienda
+      PGPASSWORD: ${PG_CLAVE}
+      PGDATABASE: tienda
+      S3_ENDPOINT: http://s3:5000
+      S3_BUCKET: respaldos-tienda
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?Falta S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?Falta S3_SECRET_KEY}
+      AWS_DEFAULT_REGION: us-east-1
+      AGE_PUBLICA: ${AGE_PUBLICA:?Falta AGE_PUBLICA}
+    volumes:
+      - ./claves:/claves:ro # la clave privada sólo se monta para restaurar
+    entrypoint: ["sleep", "infinity"]
