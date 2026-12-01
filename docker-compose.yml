@@ -1,5 +1,5 @@
 # Entorno completo: base de origen con datos, almacenamiento S3 (Moto), base vacía para restaurar y la
-# herramienta de respaldo. En producción el S3 sería Cloudflare R2 o AWS S3; el script no cambia.
+# herramienta de respaldo. En producción el S3 sería AWS S3 u otro compatible con versionado y ciclo de vida.
 services:
   origen:
     image: postgres:18.7-bookworm
