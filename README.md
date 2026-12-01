@@ -44,7 +44,7 @@ flowchart LR
 ### Paso a paso (lo que hace `scripts/demo.sh`)
 
 1. **Claves.** Genera un par de claves age con `age-keygen` dentro del contenedor. La privada queda sólo en `./claves/` (ignorada por Git); al contenedor de respaldo le llega la pública por variable de entorno.
-2. **Entorno.** `docker compose up --wait` levanta la base de origen (que carga [`datos/semilla.sql`](datos/semilla.sql) al iniciar), una base vacía y Moto como S3. La contraseña de PostgreSQL se genera al azar con `openssl rand` en cada corrida.
+2. **Entorno.** Borra lo que haya quedado de una corrida anterior (`docker compose down -v`) y `docker compose up --wait` levanta la base de origen (que carga [`datos/semilla.sql`](datos/semilla.sql) al iniciar), una base vacía y Moto como S3. La contraseña de PostgreSQL se genera al azar con `openssl rand` en cada corrida.
 3. **Respaldo** ([`respaldar.sh`](scripts/respaldar.sh)). Crea el bucket si no existe, le activa versionado y una regla de ciclo de vida de 30 días, y corre `pg_dump --format=custom | age -r <pública>` con `pipefail` (si `pg_dump` falla, falla el respaldo). Rechaza archivos de menos de 1 KiB y sube el resultado con `--metadata sha256=<suma>`.
 4. **Restauración** ([`restaurar.sh`](scripts/restaurar.sh)). Baja el objeto más nuevo, compara su SHA-256 con el guardado, descifra con la clave privada y lo pasa a `pg_restore --exit-on-error` sobre la base vacía.
 5. **Comparación** ([`comparar.sh`](scripts/comparar.sh)). Para `productos`, `pedidos` y `pedido_items` calcula cantidad de filas y un `md5` del contenido ordenado, en origen y en destino. Si difieren, falla.
@@ -65,7 +65,7 @@ Requisitos: Docker con Compose v2, Bash y `openssl` (en Windows sirve Git Bash c
 git clone https://github.com/reyalejandro/postgres-backup-restore.git && cd postgres-backup-restore && bash scripts/demo.sh
 ```
 
-Termina con `Demostración completa: respaldo cifrado, restauración idéntica y detección de alteraciones.` Para apagar y borrar los contenedores y volúmenes:
+Termina con `Demostración completa: respaldo cifrado, restauración idéntica y detección de alteraciones.` Se puede volver a correr las veces que quieras: `demo.sh` arranca con `docker compose down -v`, así que cada corrida empieza con bases y S3 vacíos (la clave age de `./claves/` se reutiliza). Para apagar y borrar los contenedores y volúmenes al terminar:
 
 ```bash
 PG_CLAVE=x S3_ACCESS_KEY=x S3_SECRET_KEY=x AGE_PUBLICA=x docker compose down -v
@@ -75,7 +75,7 @@ PG_CLAVE=x S3_ACCESS_KEY=x S3_SECRET_KEY=x AGE_PUBLICA=x docker compose down -v
 
 ### Usarlo contra una base y un S3 reales
 
-Los scripts no dependen del emulador: leen todo de variables de entorno (`PGUSER`, `PGPASSWORD`, `PGDATABASE`, `S3_ENDPOINT`, `S3_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AGE_PUBLICA`). En el servidor de producción va **sólo** la clave pública y `respaldar.sh`; la clave privada se guarda fuera (gestor de secretos o copia offline) y se usa únicamente para restaurar. El almacenamiento tiene que aceptar versionado y reglas de ciclo de vida de la API de S3, porque `respaldar.sh` las configura.
+Los scripts no dependen del emulador. El host de la base va como argumento (`respaldar.sh <host>`, `restaurar.sh <host> <clave privada>`, `comparar.sh <origen> <destino>`) y todo lo demás sale de variables de entorno (`PGUSER`, `PGPASSWORD`, `PGDATABASE`, `S3_ENDPOINT`, `S3_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AGE_PUBLICA`). En el servidor de producción va **sólo** la clave pública y `respaldar.sh`; la clave privada se guarda fuera (gestor de secretos o copia offline) y se usa únicamente para restaurar. El almacenamiento tiene que aceptar versionado y reglas de ciclo de vida de la API de S3, porque `respaldar.sh` las configura.
 
 ## Estructura
 
@@ -98,6 +98,8 @@ site/index.html        página del proyecto (GitHub Pages, en inglés)
 
 | Herramienta | Qué es | Qué hace en este proyecto | Para qué sirve |
 |---|---|---|---|
+| Debian 12 «bookworm» y `apt-get` | Distribución Linux y su gestor de paquetes | Base de la imagen `postgres:18.7-bookworm`; el `Dockerfile` instala `age`, `awscli` y `ca-certificates` con `apt-get` y borra la caché | Partir de una imagen conocida y agregar sólo lo necesario |
+| `ca-certificates` | Paquete con los certificados raíz de confianza | Se instala en la imagen de respaldo | Que la AWS CLI pueda validar TLS contra un S3 real por HTTPS (Moto en la demo va por HTTP) |
 | PostgreSQL 18 (`postgres:18.7-bookworm`) | Base de datos relacional de código abierto | Dos contenedores: el origen con la tienda de ejemplo y el destino vacío donde se restaura | Guardar datos transaccionales (pedidos, stock) con garantías ACID |
 | `pg_dump` | Herramienta oficial de PostgreSQL para exportar una base | Saca el respaldo lógico en formato custom (comprimido, restaurable por partes) | Respaldos portables entre servidores y versiones |
 | `pg_restore` | Contraparte de `pg_dump` para el formato custom | Carga el respaldo descifrado en la base vacía con `--exit-on-error` | Restaurar una base completa o tablas sueltas |
@@ -105,10 +107,12 @@ site/index.html        página del proyecto (GitHub Pages, en inglés)
 | `pg_isready` | Utilidad que indica si PostgreSQL acepta conexiones | Healthcheck de los contenedores, para que la demo espere a que estén listos | Ordenar el arranque de servicios dependientes |
 | age (y `age-keygen`) | Herramienta de cifrado de archivos simple y moderna, de Filippo Valsorda | Cifra el dump con la clave pública y lo descifra con la privada; genera el par de claves | Cifrado asimétrico sin la complejidad de GPG: quien respalda no puede leer |
 | AWS CLI | Cliente oficial de línea de comandos de la API de AWS | Crea el bucket, activa versionado y ciclo de vida, sube y baja objetos, lee la metadata | Hablar con S3 o cualquier almacenamiento compatible cambiando `--endpoint-url` |
+| JMESPath (`--query` de la AWS CLI) | Lenguaje de consultas sobre JSON | `sort_by(Contents,&LastModified)[-1].Key` elige el respaldo más nuevo y `Metadata.sha256` lee el hash guardado | Filtrar respuestas de la API sin instalar `jq` |
 | Amazon S3 (API) | Estándar de facto para almacenamiento de objetos | Destino de los respaldos, con versionado, retención de 30 días y SHA-256 como metadata | Guardar archivos fuera del servidor, duraderos y baratos |
 | Moto (`motoserver/moto:5.2.6`) | Emulador de código abierto de servicios de AWS | Hace de S3 local en Compose y en el CI | Probar código que usa AWS sin cuenta, sin costo y sin credenciales reales |
 | `sha256sum` | Utilidad de GNU coreutils que calcula hashes SHA-256 | Huella del archivo cifrado al subir y al bajar | Detectar archivos alterados o corruptos |
 | `md5` (función de PostgreSQL) | Función hash incorporada en SQL | Huella del contenido de cada tabla en `comparar.sh` | Comparar dos bases sin transferir los datos |
+| `grep`, `cut`, `stat`, `date`, `tee` | Utilidades estándar de Unix (GNU grep y coreutils) | `grep -o` saca la clave pública del archivo de `age-keygen`; `cut` separa el hash; `stat -c %s` mide el respaldo; `date -u` arma el nombre con fecha; `tee` guarda la salida de la demo en `site/last-run.txt` en `pages.yml` | Componer pasos chicos sin dependencias extra |
 | `openssl rand` | Generador de números aleatorios de OpenSSL | Crea una contraseña de PostgreSQL distinta en cada corrida | Evitar contraseñas fijas en el repo |
 | Docker | Plataforma de contenedores | Construye la imagen de la herramienta de respaldo y corre todo aislado | Que el entorno sea idéntico en mi PC, en la tuya y en el CI |
 | Docker Compose | Orquestador de varios contenedores definido en YAML | Declara origen, destino, S3 y respaldo con healthchecks, dependencias y variables obligatorias | Levantar un entorno completo con un comando |
@@ -116,6 +120,7 @@ site/index.html        página del proyecto (GitHub Pages, en inglés)
 | ShellCheck | Analizador estático de scripts de shell | Corre en el CI antes de la demo; si encuentra problemas, corta el pipeline | Atrapar errores de comillas, variables y lógica antes de producción |
 | Git | Control de versiones distribuido | Historial del proyecto; `.gitattributes` fuerza finales de línea LF y `.gitignore` excluye `claves/` y `.env` | Trazabilidad de cada cambio y que los scripts corran igual desde Windows |
 | GitHub Actions | Servicio de CI/CD de GitHub | Corre ShellCheck y la demo en cada push, PR y semanalmente; construye y publica la página | Probar automáticamente cada cambio y programar simulacros |
+| Runner `ubuntu-24.04` | Máquina virtual Linux de GitHub, con versión fija | Ejecuta los dos workflows; ya trae Docker, Compose y ShellCheck | Un entorno de CI limpio en cada corrida, sin servidores propios |
 | GitHub Pages | Hosting estático de GitHub | Publica `site/index.html` con la salida real de la última corrida | Documentación y demo pública sin servidor propio |
 | Mermaid | Lenguaje de diagramas en texto que GitHub dibuja | Diagrama del flujo en este README | Diagramas versionados junto al código |
 | HTML, CSS y JavaScript | Tecnologías estándar de la web | Página en un solo archivo, sin frameworks ni CDNs, con SVG animado | Mostrar el proyecto funcionando a quien no lo clona |
@@ -131,16 +136,17 @@ site/index.html        página del proyecto (GitHub Pages, en inglés)
 | DevSecOps / shift-left | ShellCheck en el CI antes de ejecutar nada; secretos fuera del repo (`.gitignore`, contraseña aleatoria por corrida) |
 | Seguridad de la cadena de suministro | Acciones de GitHub fijadas por SHA de commit e imágenes de contenedor con versión exacta, no `latest` |
 | Infraestructura como código | Todo el entorno (bases, S3, herramienta) está declarado en `docker-compose.yml` y el `Dockerfile` |
-| Configuración por entorno (12-factor) | Los scripts leen host, bucket, endpoint y credenciales de variables de entorno; Compose falla con un mensaje claro si falta alguna (`${VAR:?}`) |
+| Configuración por entorno (12-factor) | Bucket, endpoint, credenciales y clave pública salen de variables de entorno; el host de la base es un argumento del script. Compose falla con un mensaje claro si falta alguna variable (`${VAR:?}`) |
 | Fail fast | `set -euo pipefail`, validación de argumentos con `${1:?}`, tamaño mínimo del respaldo y `pg_restore --exit-on-error` |
 | Política de retención | Versionado del bucket y regla de ciclo de vida que expira los respaldos a los 30 días |
-| Entornos efímeros y reproducibles | Cada corrida crea todo desde cero y lo borra con `docker compose down -v` (`if: always()` en el CI) |
+| Entornos efímeros y reproducibles | `demo.sh` empieza con `docker compose down -v`, así que cada corrida (local o en el CI) crea bases, volúmenes y S3 desde cero y se puede repetir; el CI además lo borra al terminar (`if: always()`) |
 | Documentación viva | La página publica la salida real de la última corrida del CI, no una captura armada a mano |
 
 ## Qué salió mal y cómo lo resolví
 
 - **El primer push falló en ShellCheck** ([corrida](https://github.com/reyalejandro/postgres-backup-restore/actions/runs/46744509083)): SC2155 (`export VAR=$(...)` oculta el código de salida del comando), SC2015 (`A && B || C` no es un if/else: C puede correr aunque A sea verdadero) y SC2016 (comillas simples en un `bash -c`). Separé el `export` de la asignación, reemplacé el `&& ||` por un `if` explícito y documenté con `# shellcheck disable=SC2016` que esas variables se expanden adentro del contenedor a propósito.
 - **El paso de apagado también falló** con `required variable PG_CLAVE is missing a value`: Compose exige las variables obligatorias hasta para `down`. Le pasé valores de relleno sólo a los pasos de logs y apagado.
+- **La demo no se podía repetir en una PC.** En el CI siempre funcionaba porque el runner es nuevo, pero localmente una segunda corrida fallaba: la contraseña aleatoria cambia, Compose recrea las bases pero conserva su volumen anónimo (con la contraseña vieja) y además el destino ya tenía las tablas, así que `pg_restore --exit-on-error` cortaba con «already exists». Lo encontró una revisión leyendo el código; ahora `demo.sh` arranca con `docker compose down -v`.
 - **Probar que un respaldo alterado se rechaza no es trivial**: si se cambia el archivo y también la metadata, el SHA-256 coincide. La prueba conserva el hash original a propósito para simular un archivo corrompido o reemplazado en el almacenamiento.
 
 ## Qué mejoraría

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Demostración de punta a punta con un solo comando (es lo mismo que corre el CI):
+#   0. borra contenedores y volúmenes de una corrida anterior, para poder repetirla
 #   1. genera un par de claves age (la privada queda sólo en ./claves)
 #   2. levanta la base de origen con datos, una base vacía y el almacenamiento S3
 #   3. respalda, restaura en la base vacía y compara las dos tabla por tabla
@@ -9,6 +10,10 @@ cd "$(dirname "$0")/.."
 mkdir -p claves
 export PG_CLAVE="${PG_CLAVE:-$(openssl rand -hex 16)}" S3_ACCESS_KEY=emulador S3_SECRET_KEY=emulador
 export AGE_PUBLICA=placeholder
+
+# Siempre desde cero: sin esto, una segunda corrida reusa el volumen de la base (contraseña vieja, tablas ya
+# restauradas en destino) y falla. En el CI no hace nada porque el runner es nuevo.
+docker compose down -v --remove-orphans >/dev/null 2>&1 || true
 
 docker compose build -q respaldo
 [ -s claves/respaldo.agekey ] || docker compose run --rm --no-deps -T --entrypoint age-keygen respaldo 2>/dev/null > claves/respaldo.agekey
