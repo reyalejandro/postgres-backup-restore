@@ -54,7 +54,7 @@ flowchart LR
 
 | Workflow | Cuándo | Qué hace |
 |---|---|---|
-| [`respaldo.yml`](.github/workflows/respaldo.yml) | Cada push y PR, todos los domingos 06:41 UTC y a mano | ShellCheck de los scripts → `bash scripts/demo.sh` → logs de los contenedores si falló → `docker compose down -v` siempre |
+| [`respaldo.yml`](.github/workflows/respaldo.yml) | Cada push y PR, todos los domingos 06:41 UTC y a mano | ShellCheck de los scripts → `bash scripts/demo.sh` → la misma demo otra vez, para comprobar que se puede repetir sin limpiar a mano → logs de los contenedores si falló → `docker compose down -v` siempre |
 | [`pages.yml`](.github/workflows/pages.yml) | Push a `main` que toque `site/`, los scripts, los datos, el Dockerfile, el compose o el propio workflow, y a mano | Vuelve a correr la demo, guarda su salida en `site/last-run.txt` y publica la página en GitHub Pages |
 
 ## Inicio rápido
@@ -146,7 +146,7 @@ site/index.html        página del proyecto (GitHub Pages, en inglés)
 
 - **El primer push falló en ShellCheck** ([corrida](https://github.com/reyalejandro/postgres-backup-restore/actions/runs/46744509083)): SC2155 (`export VAR=$(...)` oculta el código de salida del comando), SC2015 (`A && B || C` no es un if/else: C puede correr aunque A sea verdadero) y SC2016 (comillas simples en un `bash -c`). Separé el `export` de la asignación, reemplacé el `&& ||` por un `if` explícito y documenté con `# shellcheck disable=SC2016` que esas variables se expanden adentro del contenedor a propósito.
 - **El paso de apagado también falló** con `required variable PG_CLAVE is missing a value`: Compose exige las variables obligatorias hasta para `down`. Le pasé valores de relleno sólo a los pasos de logs y apagado.
-- **La demo no se podía repetir en una PC.** En el CI siempre funcionaba porque el runner es nuevo, pero localmente una segunda corrida fallaba: la contraseña aleatoria cambia, Compose recrea las bases pero conserva su volumen anónimo (con la contraseña vieja) y además el destino ya tenía las tablas, así que `pg_restore --exit-on-error` cortaba con «already exists». Lo encontró una revisión leyendo el código; ahora `demo.sh` arranca con `docker compose down -v`.
+- **La demo no se podía repetir en una PC.** En el CI siempre funcionaba porque el runner es nuevo, pero localmente una segunda corrida fallaba: la contraseña aleatoria cambia, Compose recrea las bases pero conserva su volumen anónimo (con la contraseña vieja) y además el destino ya tenía las tablas, así que `pg_restore --exit-on-error` cortaba con «already exists». Lo encontró una revisión leyendo el código; ahora `demo.sh` arranca con `docker compose down -v` y el CI la corre dos veces seguidas para que no vuelva a pasar.
 - **Probar que un respaldo alterado se rechaza no es trivial**: si se cambia el archivo y también la metadata, el SHA-256 coincide. La prueba conserva el hash original a propósito para simular un archivo corrompido o reemplazado en el almacenamiento.
 
 ## Qué mejoraría
