@@ -86,6 +86,8 @@ La de restauración necesita `s3:ListBucket` y `s3:GetObject`.
 
 ## Estructura
 
+Para reconstruir el proyecto desde una carpeta vacía (requisitos, orden de los archivos, comandos, salida esperada, CI, página y errores del camino), ver [`docs/paso-a-paso.md`](docs/paso-a-paso.md).
+
 ```
 scripts/
   demo.sh             punta a punta con un comando (es lo que corre el CI)
@@ -97,6 +99,7 @@ datos/semilla.sql      esquema y datos sintéticos de una tienda
 Dockerfile             cliente PostgreSQL 18 + age + AWS CLI, corre como usuario postgres
 docker-compose.yml     origen, destino, Moto y el contenedor de respaldo
 site/index.html        página del proyecto (GitHub Pages, en inglés)
+docs/paso-a-paso.md    cómo se arma el proyecto de 0 a 100
 .github/workflows/     respaldo.yml (prueba, deja el log como artefacto) y pages.yml (publica la página con ese log)
 ```
 
