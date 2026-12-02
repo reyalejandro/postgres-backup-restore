@@ -2,7 +2,7 @@
 
 Guía para reconstruir el repo desde una carpeta vacía, en el orden en que conviene crear cada archivo. Cada paso dice qué archivo se crea, por qué, qué comando se corre y qué salida esperar. El código de referencia es el de este repo: si algo de acá no coincide con los archivos, mandan los archivos.
 
-Al final hay una sección con el orden real en que se hizo (según `git log`) y los errores que aparecieron en el camino.
+Al final hay una sección con el orden real en que se hizo (según `git log`). Los errores que aparecieron en el camino están en [«Qué salió mal y cómo lo resolví» del README](../README.md#qué-salió-mal-y-cómo-lo-resolví).
 
 ## 1. Requisitos
 
@@ -36,7 +36,7 @@ mkdir postgres-backup-restore && cd postgres-backup-restore && git init
 
 ## 3. Datos de ejemplo: `datos/semilla.sql`
 
-Tres tablas de una tienda (`productos`, `pedidos`, `pedido_items`) con claves primarias, foráneas y `CHECK`, cargadas con `generate_series`: 500 productos, 2000 pedidos y 2000 ítems. Es lo justo para que la comparación del final tenga algo que comparar (filas, contenido y dos secuencias `serial`).
+Tres tablas de una tienda (`productos`, `pedidos`, `pedido_items`) con claves primarias, foráneas y `CHECK`, cargadas con `generate_series`: 500 productos, dos mil pedidos y dos mil ítems. Es lo justo para que la comparación del final tenga algo que comparar (filas, contenido y dos secuencias `serial`).
 
 No se corre a mano: el contenedor oficial de PostgreSQL ejecuta todo lo que haya en `/docker-entrypoint-initdb.d/` la primera vez que arranca con un volumen vacío, y el paso 5 monta este archivo ahí.
 
@@ -127,7 +127,7 @@ Restore identical to source (columns, rows, content and sequences).
 
 Es lo que corre el CI. En orden:
 
-1. `cd` a la raíz del repo, `export MSYS_NO_PATHCONV=1` (ver «Errores» más abajo), `mkdir -p claves`.
+1. `cd` a la raíz del repo, `export MSYS_NO_PATHCONV=1` (ver [«Qué salió mal y cómo lo resolví» del README](../README.md#qué-salió-mal-y-cómo-lo-resolví)), `mkdir -p claves`.
 2. Contraseña de PostgreSQL nueva con `openssl rand -hex 16`; credenciales de relleno para Moto; `AGE_PUBLICA=placeholder` para que Compose pueda leer el archivo antes de tener la clave.
 3. `docker compose down -v --remove-orphans`: empieza siempre de cero, para que se pueda repetir.
 4. `docker compose build -q respaldo` y, si no existe `claves/respaldo.agekey`, lo genera con `age-keygen` dentro del contenedor. Saca la clave pública con `grep -o 'age1[0-9a-z]*'` y la imprime (`Public key: age1…`). La clave se reutiliza en las corridas siguientes.
@@ -217,10 +217,4 @@ El orden de arriba es el recomendado para reconstruirlo. El historial real fue a
 
 ## Errores que aparecieron en el camino
 
-Tomados de «Qué salió mal y cómo lo resolví» del README:
-
-- **ShellCheck cortó el primer push:** SC2155 (`export VAR=$(...)` oculta el código de salida del comando), SC2015 (`A && B || C` no es un if/else) y SC2016 (comillas simples en un `bash -c`). Se separó el `export` de la asignación, se usó un `if` explícito y se documentó con `# shellcheck disable=SC2016` que esas variables se expanden adentro del contenedor a propósito.
-- **El paso de apagado del CI también falló** con `required variable PG_CLAVE is missing a value`: Compose exige las variables obligatorias hasta para `down`. Se agregaron valores de relleno sólo para los pasos de logs y apagado.
-- **La demo no se podía repetir en una PC.** En el CI funcionaba porque el runner es nuevo, pero localmente la segunda corrida fallaba: la contraseña aleatoria cambia, Compose recrea las bases pero conserva su volumen anónimo (con la contraseña vieja) y el destino ya tenía las tablas, así que `pg_restore --exit-on-error` cortaba con «already exists». Arreglo: `docker compose down -v` al principio de `demo.sh`, y el CI corre la demo dos veces.
-- **En Windows con Git Bash la demo moría al restaurar.** Git Bash convierte los argumentos que parecen rutas Unix al llamar a un programa de Windows: `/claves/respaldo.agekey` le llegaba a `docker.exe` como `C:/Program Files/Git/claves/respaldo.agekey`. Arreglo: `export MSYS_NO_PATHCONV=1` en `demo.sh` (en Linux y macOS no tiene efecto).
-- **Probar el rechazo de un respaldo alterado no es trivial:** si se cambia el archivo y también la metadata, el SHA-256 coincide. La prueba conserva el hash original a propósito para simular un archivo corrompido o reemplazado. Esto detecta corrupción, no autentica a quien escribe en el bucket (ver «Qué mejoraría» en el README).
+Están en un solo lugar: [«Qué salió mal y cómo lo resolví» del README](../README.md#qué-salió-mal-y-cómo-lo-resolví).

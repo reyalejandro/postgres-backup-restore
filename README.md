@@ -20,7 +20,7 @@ Reproduce, con datos sintéticos, la práctica de respaldos cifrados con restaur
 ```mermaid
 flowchart LR
   subgraph Origen["Contenedor origen"]
-    PG1[("PostgreSQL 18<br/>tienda: 500 productos,<br/>2000 pedidos")]
+    PG1[("PostgreSQL 18<br/>tienda: 500 productos,<br/>dos mil pedidos")]
   end
   subgraph Herramienta["Contenedor respaldo"]
     D["pg_dump<br/>formato custom"] --> E["age -r<br/>clave PÚBLICA"]
@@ -86,7 +86,7 @@ La de restauración necesita `s3:ListBucket` y `s3:GetObject`.
 
 ## Estructura
 
-Para reconstruir el proyecto desde una carpeta vacía (requisitos, orden de los archivos, comandos, salida esperada, CI, página y errores del camino), ver [`docs/paso-a-paso.md`](docs/paso-a-paso.md).
+Para reconstruir el proyecto desde una carpeta vacía (requisitos, orden de los archivos, comandos, salida esperada, CI y página), ver [`docs/paso-a-paso.md`](docs/paso-a-paso.md).
 
 ```
 scripts/
