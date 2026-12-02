@@ -23,8 +23,8 @@ AGE_PUBLICA=$(grep -o 'age1[0-9a-z]*' claves/respaldo.agekey)
 export AGE_PUBLICA
 echo "Public key: ${AGE_PUBLICA}"
 
-docker compose up -d --wait origen destino s3
-docker compose up -d respaldo
+docker compose --progress quiet up -d --wait origen destino s3
+docker compose --progress quiet up -d respaldo
 ejecutar() { docker compose exec -T respaldo "$@"; }
 
 echo "== 0. Bucket setup (once, with an admin credential; Moto does not enforce IAM)"

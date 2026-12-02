@@ -1,16 +1,15 @@
-# Página del proyecto: vuelve a correr la demo completa y publica su salida real junto a site/index.html.
+# Página del proyecto: publica site/ junto con la salida real (last-run.txt) de la última corrida exitosa de
+# respaldo.yml en main. No repite la demo: muestra la misma corrida que valida el commit o el simulacro semanal.
 name: Página
 
 on:
+  workflow_run:
+    workflows: ['Respaldo y restauración']
+    types: [completed]
+    branches: [main]
   push:
     branches: [main]
-    paths:
-      - 'site/**'
-      - 'scripts/**'
-      - 'datos/**'
-      - 'Dockerfile'
-      - 'docker-compose.yml'
-      - '.github/workflows/pages.yml'
+    paths: ['site/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -22,29 +21,32 @@ concurrency:
 
 jobs:
   construir:
+    # Sólo corridas exitosas de este repo por push, cron o a mano: nunca artefactos de un pull request
+    if: >-
+      github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event != 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env: { COMPOSE_ANSI: never }
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # para bajar el artefacto de la otra corrida
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Bajar imágenes sin barras de progreso
-        env: { PG_CLAVE: x, S3_ACCESS_KEY: x, S3_SECRET_KEY: x, AGE_PUBLICA: x } # sólo para que compose lea el archivo
-        run: docker compose pull -q origen destino s3
-      - name: Correr la demo y guardar su salida para la página
+      - name: Traer la salida de la corrida de respaldo.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
-          set -o pipefail
-          {
-            echo "# $(date -u '+%Y-%m-%d %H:%M UTC') · commit ${GITHUB_SHA::7} · GitHub Actions run ${GITHUB_RUN_ID}"
-            echo "$ bash scripts/demo.sh"
-            bash scripts/demo.sh 2>&1
-          } | tee site/last-run.txt
-      - name: Apagar
-        if: always()
-        env: { PG_CLAVE: x, S3_ACCESS_KEY: x, S3_SECRET_KEY: x, AGE_PUBLICA: x }
-        run: docker compose down -v
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+          if [ -z "$RUN_ID" ]; then
+            RUN_ID=$(gh run list -R "$GITHUB_REPOSITORY" -w respaldo.yml -b main -s success -L 20 --json databaseId,event \
+              -q '[.[] | select(.event != "pull_request")][0].databaseId')
+          fi
+          echo "Corrida de respaldo.yml: $RUN_ID"
+          gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n demo-log -D site
+          test -s site/last-run.txt
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
@@ -52,6 +54,7 @@ jobs:
   publicar:
     needs: construir
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       pages: write
       id-token: write

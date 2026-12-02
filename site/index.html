@@ -6,7 +6,7 @@
 <title>Verified Postgres Backups</title>
 <meta name="description" content="Encrypted PostgreSQL backups with age and S3, restored into an empty database and compared table by table on every CI run.">
 <style>
-:root{--bg:#f7f7f5;--fg:#1d1f21;--muted:#5b6168;--card:#fff;--line:#d9dcdf;--accent:#2f6fde;--ok:#1f8a4c;--bad:#c0392b;--term:#15181c;--termfg:#d7dde3}
+:root{--bg:#f7f7f5;--fg:#1d1f21;--muted:#5b6168;--card:#fff;--line:#d9dcdf;--accent:#2560c8;--ok:#1f8a4c;--bad:#c0392b;--term:#15181c;--termfg:#d7dde3}
 @media (prefers-color-scheme:dark){:root{--bg:#121416;--fg:#e6e8ea;--muted:#9aa2aa;--card:#1b1e21;--line:#2c3136;--accent:#6ea0ff;--ok:#4cc27e;--bad:#ff7a6b;--term:#0b0d0f}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -15,12 +15,13 @@ nav{display:flex;gap:16px;padding:14px 0;border-bottom:1px solid var(--line);fle
 nav strong{margin-right:auto}
 a{color:var(--accent)}
 h1{font-size:clamp(1.6rem,4vw,2.3rem);line-height:1.2;margin:28px 0 8px}
-h2{margin:40px 0 10px;font-size:1.4rem}
+h2{margin:40px 0 10px;font-size:1.25rem}
 h3{margin:24px 0 8px;font-size:1.1rem}
 .lead{color:var(--muted);max-width:70ch}
 .badges{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:16px 0}
-svg{width:100%;height:auto;display:block}
+.diagram{overflow-x:auto}
+svg{width:100%;min-width:640px;height:auto;display:block}
 .st rect{fill:var(--card);stroke:var(--line);stroke-width:2}
 .st text,.lbl{fill:var(--fg);font:600 13px system-ui,sans-serif;text-anchor:middle}
 .sub{fill:var(--muted);font:12px system-ui,sans-serif;text-anchor:middle}
@@ -32,9 +33,9 @@ svg{width:100%;height:auto;display:block}
 .bad rect{stroke:var(--bad)}.bad text{fill:var(--bad)}
 .good rect{stroke:var(--ok);--c:var(--ok)}.good text{fill:var(--ok)}
 pre{margin:0;background:var(--term);color:var(--termfg);padding:14px;border-radius:8px;overflow:auto;max-height:460px;font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
-pre .h{color:#8ab4ff;font-weight:700}pre .ok{color:#6fdc98}pre .err{color:#ff8f80}pre .c{color:#8a949e;font-style:italic}
 .table-wrap{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:14px}
+caption{text-align:left;color:var(--muted);padding:0 0 8px}
 th,td{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}
 th{background:var(--card)}
 code{font:0.92em ui-monospace,Consolas,monospace;background:var(--card);border:1px solid var(--line);border-radius:4px;padding:0 4px}
@@ -51,15 +52,15 @@ footer{color:var(--muted);padding:32px 16px;font-size:14px}
 <main>
 <section id="home">
 <h1>Encrypted Postgres backups that are actually restored</h1>
-<p class="lead">Every push and every Sunday, GitHub Actions takes an encrypted backup of a PostgreSQL database, uploads it to S3, restores it into an empty database, checks that both are identical table by table, and then proves that a tampered backup is refused.</p>
+<p class="lead">On every push to <code>main</code> and on a weekly schedule, GitHub Actions takes an encrypted backup of a PostgreSQL database, uploads it to S3, restores it into an empty database, checks that both are identical (columns, rows, content and sequences), and then checks that a backup whose bytes no longer match its stored SHA-256 is refused. GitHub pauses scheduled workflows after 60 days without repository activity, so the date and trigger of the run shown below are printed on its first line.</p>
 <div class="badges">
 <a href="https://github.com/reyalejandro/postgres-backup-restore/actions/workflows/respaldo.yml"><img src="https://github.com/reyalejandro/postgres-backup-restore/actions/workflows/respaldo.yml/badge.svg" alt="Backup and restore CI status"></a>
 <a href="https://github.com/reyalejandro/postgres-backup-restore/actions/workflows/pages.yml"><img src="https://github.com/reyalejandro/postgres-backup-restore/actions/workflows/pages.yml/badge.svg" alt="Pages build status"></a>
 </div>
 
-<div class="card" aria-label="How a backup flows through the pipeline">
+<div class="card diagram" tabindex="0" role="region" aria-label="Diagram: how a backup flows through the pipeline (scrolls sideways on small screens)">
 <svg viewBox="0 0 900 300" role="img" aria-labelledby="dt">
-<title id="dt">Backup: pg_dump, age with public key, S3 with SHA-256. Restore: SHA-256 check, age with private key, pg_restore, table comparison. A tampered file fails the SHA-256 check and is rejected with exit code 2.</title>
+<title id="dt">Backup: pg_dump, age with public key, S3 with SHA-256. Restore: SHA-256 check, age with private key, pg_restore, table comparison. A corrupted or altered file whose stored hash was not updated fails the SHA-256 check and is rejected with exit code 2.</title>
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor" style="color:var(--muted)"/></marker></defs>
 <text class="lbl" x="18" y="22" style="text-anchor:start">BACKUP · respaldar.sh</text>
 <text class="lbl" x="18" y="172" style="text-anchor:start">RESTORE · restaurar.sh + comparar.sh</text>
@@ -67,19 +68,19 @@ footer{color:var(--muted);padding:32px 16px;font-size:14px}
 <g class="st" style="animation-delay:0s"><rect x="20" y="40" width="160" height="60" rx="8"/><text x="100" y="66">pg_dump</text><text class="sub" x="100" y="86">source DB, custom format</text></g>
 <g class="st" style="animation-delay:1s"><rect x="250" y="40" width="160" height="60" rx="8"/><text x="330" y="66">age -r</text><text class="sub" x="330" y="86">PUBLIC key encrypts</text></g>
 <g class="st" style="animation-delay:2s"><rect x="480" y="40" width="160" height="60" rx="8"/><text x="560" y="66">sha256sum</text><text class="sub" x="560" y="86">fingerprint, min 1 KiB</text></g>
-<g class="st" style="animation-delay:3s"><rect x="710" y="40" width="170" height="60" rx="8"/><text x="795" y="66">S3 (Moto)</text><text class="sub" x="795" y="86">versioned, 30-day expiry</text></g>
+<g class="st" style="animation-delay:3s"><rect x="710" y="40" width="170" height="60" rx="8"/><text x="795" y="66">S3 (Moto)</text><text class="sub" x="795" y="86">versioned, 30-day retention</text></g>
 <g class="st" style="animation-delay:4s"><rect x="20" y="190" width="160" height="60" rx="8"/><text x="100" y="216">SHA-256 match?</text><text class="sub" x="100" y="236">latest object</text></g>
 <g class="st" style="animation-delay:5s"><rect x="250" y="190" width="160" height="60" rx="8"/><text x="330" y="216">age -d</text><text class="sub" x="330" y="236">PRIVATE key decrypts</text></g>
 <g class="st" style="animation-delay:6s"><rect x="480" y="190" width="160" height="60" rx="8"/><text x="560" y="216">pg_restore</text><text class="sub" x="560" y="236">into an empty DB</text></g>
 <g class="st good" style="animation-delay:7s"><rect x="710" y="190" width="170" height="60" rx="8"/><text x="795" y="216">rows + md5 equal</text><text class="sub" x="795" y="236">per table, both DBs</text></g>
 <path class="arrow" d="M100 250V282H232"/>
-<g class="bad"><rect x="240" y="266" width="240" height="30" rx="6" style="fill:var(--card);stroke-width:2"/><text x="360" y="286">tampered → exit 2, not restored</text></g>
+<g class="bad"><rect x="240" y="266" width="240" height="30" rx="6" style="fill:var(--card);stroke-width:2"/><text x="360" y="286">hash mismatch → exit 2</text></g>
 </svg>
 </div>
 
 <h2>Latest real run</h2>
-<p class="lead">This is the unedited output of <code>bash scripts/demo.sh</code> from the CI job that built this page. Script messages are in Spanish; the grey notes translate the key lines.</p>
-<pre id="log" aria-live="polite">Loading the latest run…</pre>
+<p class="lead">This is the unedited output of the latest successful run of the <a href="https://github.com/reyalejandro/postgres-backup-restore/actions/workflows/respaldo.yml">backup-and-restore workflow</a> on <code>main</code> (the one behind the badge): <code>bash scripts/demo.sh</code> twice, the second time without any manual cleanup.</p>
+<pre id="log" tabindex="0" aria-label="Output of the latest CI run" aria-live="polite">Loading the latest run…</pre>
 </section>
 
 <section id="about">
@@ -91,15 +92,17 @@ footer{color:var(--muted);padding:32px 16px;font-size:14px}
 <ol>
 <li><strong>Keys:</strong> <code>age-keygen</code> creates a key pair. The private key stays in <code>./claves/</code> (git-ignored); the backup side only gets the public key.</li>
 <li><strong>Environment:</strong> Docker Compose starts a source PostgreSQL 18 seeded with 500 products and 2,000 orders, an empty PostgreSQL 18, Moto as the S3 endpoint, and a tool container (Postgres 18 client + age + AWS CLI, running as the <code>postgres</code> user). The database password is random on every run.</li>
-<li><strong>Backup</strong> (<code>respaldar.sh</code>): enables bucket versioning and a 30-day lifecycle rule, runs <code>pg_dump --format=custom | age -r</code> with <code>pipefail</code>, rejects files under 1 KiB and uploads with <code>--metadata sha256=…</code>.</li>
+<li><strong>Bucket setup</strong> (<code>preparar-bucket.sh</code>, once, with an admin credential): versioning, plus lifecycle rules that expire backups after 30 days, delete old versions 30 days after that and clean up leftover delete markers. The backup server only needs <code>s3:PutObject</code>, so it cannot shorten retention.</li>
+<li><strong>Backup</strong> (<code>respaldar.sh</code>): runs <code>pg_dump --format=custom | age -r</code> with <code>pipefail</code>, rejects files under 1 KiB and uploads with <code>--metadata sha256=…</code>.</li>
 <li><strong>Restore</strong> (<code>restaurar.sh</code>): downloads the newest object, recomputes SHA-256, exits with code 2 on mismatch, otherwise decrypts and runs <code>pg_restore --exit-on-error</code>.</li>
-<li><strong>Compare</strong> (<code>comparar.sh</code>): row count and an md5 of the ordered content for each table, source vs. restored.</li>
-<li><strong>Tamper test:</strong> appends one byte to the stored backup, keeps the old hash, and requires the restore to fail with code 2.</li>
+<li><strong>Compare</strong> (<code>comparar.sh</code>): columns of every table, row count and an md5 of the content of every table found in <code>information_schema</code>, and the value of every sequence, source vs. restored. The demo then advances a sequence in the restored DB and requires the comparison to fail.</li>
+<li><strong>Corruption test:</strong> appends one byte to the stored backup, keeps the old hash, and requires the restore to fail with code 2. The hash lives in the object metadata, so this catches corruption or a replaced file, not an attacker who can write both the file and its metadata; signing backups or keeping hashes outside the bucket would be the next step.</li>
 </ol>
 
 <h3>Tools</h3>
-<div class="table-wrap"><table>
-<thead><tr><th>Tool</th><th>What it is</th><th>What it does here</th><th>Why it matters</th></tr></thead>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tools table"><table>
+<caption>Tools used and what each one does in this project</caption>
+<thead><tr><th scope="col">Tool</th><th scope="col">What it is</th><th scope="col">What it does here</th><th scope="col">Why it matters</th></tr></thead>
 <tbody>
 <tr><td>PostgreSQL 18</td><td>Open-source relational database</td><td>Source database with store data, and the empty target</td><td>Transactional data with ACID guarantees</td></tr>
 <tr><td>pg_dump / pg_restore</td><td>Official logical backup and restore tools</td><td>Custom-format dump; restore with <code>--exit-on-error</code></td><td>Portable backups across servers and versions</td></tr>
@@ -109,10 +112,10 @@ footer{color:var(--muted);padding:32px 16px;font-size:14px}
 <tr><td>JMESPath</td><td>JSON query language used by the AWS CLI <code>--query</code></td><td>Picks the newest backup and reads its stored SHA-256</td><td>Filter API responses without extra tools</td></tr>
 <tr><td>AWS CLI + S3 API</td><td>AWS command-line client and object storage standard</td><td>Bucket, versioning, lifecycle, upload/download, metadata</td><td>Off-server storage; any S3-compatible endpoint</td></tr>
 <tr><td>Moto</td><td>Open-source AWS emulator</td><td>Local S3 in Compose and CI</td><td>Test AWS code with no account, cost or real keys</td></tr>
-<tr><td>sha256sum, md5, openssl rand</td><td>Hashing and randomness utilities</td><td>File fingerprint, per-table fingerprint, random DB password</td><td>Detect tampering; no fixed secrets in the repo</td></tr>
+<tr><td>sha256sum, md5, openssl rand</td><td>Hashing and randomness utilities</td><td>File fingerprint, per-table fingerprint, random DB password</td><td>Detect corrupted or swapped files; no fixed secrets in the repo</td></tr>
 <tr><td>Docker &amp; Docker Compose</td><td>Containers and multi-container definitions</td><td>Builds the tool image and runs the four services</td><td>Same environment on any laptop and in CI</td></tr>
 <tr><td>Bash &amp; ShellCheck</td><td>Unix shell and its static analyzer</td><td>Four scripts with <code>set -euo pipefail</code>; lint gate in CI</td><td>Catch quoting and logic bugs before production</td></tr>
-<tr><td>GitHub Actions</td><td>CI/CD service</td><td>Lint + full demo on every push/PR and weekly; builds this page</td><td>Automatic, scheduled restore drills</td></tr>
+<tr><td>GitHub Actions</td><td>CI/CD service</td><td>Lint + full demo on every push to main, every PR and weekly; publishes that run's log on this page</td><td>Automatic, scheduled restore drills</td></tr>
 <tr><td>grep, cut, stat, date, tee</td><td>Standard Unix utilities</td><td>Extract the public key, split hashes, size check, timestamped names, save the run log for this page</td><td>Small composable steps, no extra dependencies</td></tr>
 <tr><td>ubuntu-24.04 runner</td><td>GitHub-hosted Linux VM with a pinned version</td><td>Runs both workflows; ships Docker, Compose and ShellCheck</td><td>A clean CI machine on every run</td></tr>
 <tr><td>GitHub Pages</td><td>Static hosting</td><td>Serves this page and the latest run log</td><td>Public live demo without a server</td></tr>
@@ -120,18 +123,19 @@ footer{color:var(--muted);padding:32px 16px;font-size:14px}
 </tbody></table></div>
 
 <h3>Methodologies and practices</h3>
-<div class="table-wrap"><table>
-<thead><tr><th>Practice</th><th>How it is applied</th></tr></thead>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Practices table"><table>
+<caption>Practices and how they are applied</caption>
+<thead><tr><th scope="col">Practice</th><th scope="col">How it is applied</th></tr></thead>
 <tbody>
-<tr><td>Disaster-recovery drills</td><td>A full restore runs on every push and on a weekly schedule, even with no code changes</td></tr>
+<tr><td>Disaster-recovery drills</td><td>A full restore runs on every push to main and on a weekly schedule, even with no code changes (until GitHub pauses the schedule after 60 inactive days)</td></tr>
 <tr><td>Restore testing</td><td>A backup only counts if the restored data matches the source, table by table</td></tr>
-<tr><td>Negative testing</td><td>A deliberately tampered backup must be rejected with exit code 2</td></tr>
-<tr><td>Least privilege &amp; encryption</td><td>Backup side holds only the public key; container runs as non-root; workflows default to <code>contents: read</code></td></tr>
+<tr><td>Negative testing</td><td>A backup altered without updating its hash must be rejected with exit code 2, and a changed sequence must make the comparison fail</td></tr>
+<tr><td>Least privilege &amp; encryption</td><td>Backup side holds only the public key and an upload-only storage credential; container runs as non-root; workflows default to <code>contents: read</code></td></tr>
 <tr><td>DevSecOps / shift-left</td><td>ShellCheck gates the pipeline; secrets are git-ignored or generated per run</td></tr>
-<tr><td>Supply-chain pinning</td><td>GitHub Actions pinned by commit SHA; container images pinned to exact versions</td></tr>
+<tr><td>Supply-chain pinning</td><td>GitHub Actions pinned by commit SHA; container images pinned by digest</td></tr>
 <tr><td>Infrastructure as code</td><td>The whole environment is declared in <code>docker-compose.yml</code> and the <code>Dockerfile</code></td></tr>
 <tr><td>12-factor config</td><td>Bucket, endpoint, credentials and public key come from environment variables (the database host is a script argument); Compose fails fast if one is missing</td></tr>
-<tr><td>Retention policy</td><td>Bucket versioning plus a 30-day expiry rule</td></tr>
+<tr><td>Retention policy</td><td>Bucket versioning; backups expire after 30 days and their old versions 30 days later, so a deleted or overwritten backup can still be recovered for a while</td></tr>
 <tr><td>Ephemeral environments</td><td><code>demo.sh</code> starts with <code>docker compose down -v</code>, so every run (local or CI) starts from empty databases and storage and can be repeated; CI also tears it down at the end</td></tr>
 </tbody></table></div>
 
@@ -146,14 +150,9 @@ bash scripts/demo.sh</code></pre>
 </main>
 <footer>Built by <a href="https://github.com/reyalejandro">Alejandro Rey</a> · December 2026 · page generated by GitHub Actions</footer>
 <script>
-const notes=[[/^# /,'c'],[/^== /,'h'],[/Integridad OK/,'ok','integrity OK'],[/Respaldo subido/,'ok','backup uploaded'],[/Restaurado /,'ok','restored'],[/Restauración idéntica/,'ok','restored data identical to source'],[/SHA-256 distinto/,'err','hash mismatch: refusing to restore'],[/Rechazado como corresponde/,'ok','tampered backup rejected as expected'],[/Demostración completa/,'ok','demo complete'],[/NO /,'err']];
-const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-fetch('last-run.txt',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{
-  document.getElementById('log').innerHTML=t.trimEnd().split('\n').map(l=>{
-    const n=notes.find(([re])=>re.test(l));let h=esc(l);
-    if(n){h='<span class="'+n[1]+'">'+h+'</span>';if(n[2])h+=' <span class="c">← '+n[2]+'</span>'}
-    return h}).join('\n');
-}).catch(()=>{document.getElementById('log').textContent='No run log here. It is generated by GitHub Actions; see the Actions tab of the repo.'});
+fetch('last-run.txt',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.text()})
+  .then(t=>{document.getElementById('log').textContent=t.trimEnd()})
+  .catch(()=>{document.getElementById('log').textContent='No run log here. It is generated by GitHub Actions; see the Actions tab of the repo.'});
 </script>
 </body>
 </html>
