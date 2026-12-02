@@ -42,12 +42,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+          ANTES: ${{ github.event.before }}
         run: |
           if [ -z "$RUN_ID" ]; then
-            # Si este push también toca código, respaldo.yml corre para este mismo commit y al terminar dispara esta
-            # página (workflow_run). Publicar ahora mostraría el log de otro commit: se deja para esa corrida.
-            if [ "$GITHUB_EVENT_NAME" = push ] && [ -n "$(gh run list -R "$GITHUB_REPOSITORY" -w respaldo.yml -c "$GITHUB_SHA" \
-              -e push --json databaseId -q '.[0].databaseId')" ]; then
+            # Si este push también toca algo fuera del paths-ignore de respaldo.yml (site/** y **.md), respaldo.yml
+            # corre para este mismo commit y al terminar dispara esta página (workflow_run). Publicar ahora mostraría
+            # el log de otro commit: se deja para esa corrida. Se decide por los archivos del push y no buscando la
+            # corrida, que GitHub puede crear segundos o minutos después.
+            if [ "$GITHUB_EVENT_NAME" = push ] && gh api "repos/$GITHUB_REPOSITORY/compare/$ANTES...$GITHUB_SHA" \
+              -q '.files[].filename' | grep -qvE '^site/|\.md$'; then
               echo "respaldo.yml corre para este commit: publica la corrida que dispara al terminar"
               echo "saltar=true" >> "$GITHUB_OUTPUT"
               exit 0
