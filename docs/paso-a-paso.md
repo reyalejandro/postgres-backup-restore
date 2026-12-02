@@ -168,10 +168,12 @@ Se dispara en push a `main`, en cada PR (en los dos casos salvo cambios sólo en
 
 1. `actions/checkout` fijada por SHA de commit, con `persist-credentials: false`.
 2. `shellcheck scripts/*.sh`.
-3. `bash scripts/demo.sh`, con la salida guardada en `last-run.txt` con `tee` (la primera línea dice commit, disparador y número de corrida).
+3. `bash scripts/demo.sh`, con la salida guardada en `last-run.txt` con `tee` (la primera línea dice commit, disparador y número de corrida). Antes, `sed` cambia `tienda-<fecha>` por `tienda-<timestamp>`: el log se publica y no lleva fechas ni horas.
 4. La demo otra vez, agregando su salida al mismo archivo.
 5. `actions/upload-artifact` sube `last-run.txt` como artefacto `demo-log` (90 días).
 6. Si algo falló, `docker compose logs`; siempre, `docker compose down -v`.
+
+Un segundo job, `keepalive`, corre sólo en el `schedule` y vuelve a habilitar el workflow por API (`gh api -X PUT .../actions/workflows/respaldo.yml/enable`, con `actions: write`): GitHub pausa los cron tras 60 días sin actividad en el repo.
 
 Permisos mínimos (`permissions: contents: read`) y, a nivel del job, variables de relleno (`PG_CLAVE: x`, etc.) para que los pasos de logs y apagado puedan leer el Compose.
 
@@ -183,8 +185,8 @@ gh run watch <id> -R <usuario>/postgres-backup-restore --exit-status
 
 ## 9. La página: `site/index.html` y `.github/workflows/pages.yml`
 
-- **`site/index.html`**: un solo archivo HTML con CSS y JavaScript adentro, sin frameworks ni CDNs, en inglés. Explica el flujo y muestra la salida de la última corrida: hace `fetch('last-run.txt')` y la pone con `textContent` (nunca `innerHTML`, así el log no puede inyectar HTML), quitando fechas y horas.
-- **`pages.yml`**: corre cuando termina bien `respaldo.yml` en `main` (`workflow_run`), cuando un push a `main` toca `site/` o el propio workflow, y a mano. El job `construir` sólo acepta corridas exitosas que no vengan de un PR, baja el artefacto `demo-log` con `gh run download` (si no vino de `workflow_run`, busca la última corrida exitosa de `main` con `gh run list`), comprueba que `site/last-run.txt` no esté vacío y sube `site/` con `actions/upload-pages-artifact`. El job `publicar` es el único con `pages: write` e `id-token: write` y despliega con `actions/deploy-pages`.
+- **`site/index.html`**: un solo archivo HTML con CSS y JavaScript adentro, sin frameworks ni CDNs, en inglés. Explica el flujo y muestra la salida de la última corrida: hace `fetch('last-run.txt')` y la pone con `textContent` (nunca `innerHTML`, así el log no puede inyectar HTML). El log ya llega sin fechas ni horas desde `respaldo.yml`.
+- **`pages.yml`**: corre cuando termina bien `respaldo.yml` en `main` (`workflow_run`), cuando un push a `main` toca `site/` o el propio workflow, y a mano. El job `construir` sólo acepta corridas exitosas que no vengan de un PR, baja el artefacto `demo-log` con `gh run download` (si no vino de `workflow_run`, busca la última corrida exitosa de `main` con `gh run list`; si el artefacto ya expiró a los 90 días, baja con `curl` el `last-run.txt` ya publicado), comprueba que `site/last-run.txt` no esté vacío ni tenga fechas u horas (un `grep` que hace fallar el job) y sube `site/` con `actions/upload-pages-artifact`. El job `publicar` es el único con `pages: write` e `id-token: write` y despliega con `actions/deploy-pages`.
 
 Para que funcione, en GitHub: **Settings → Pages → Source: GitHub Actions** (crea el entorno `github-pages`). Así la página no repite la demo: muestra la misma corrida que el badge.
 
@@ -211,6 +213,7 @@ El orden de arriba es el recomendado para reconstruirlo. El historial real fue a
 7. **Revisión grande:** nace `preparar-bucket.sh` (la configuración del bucket sale de `respaldar.sh`, que queda sólo con `s3:PutObject`), retención con `NoncurrentVersionExpiration` y `ExpiredObjectDeleteMarker`, `restaurar.sh` con `basename` y `--single-transaction`, `comparar.sh` genérico desde `information_schema` y con secuencias (y la demo exige que detecte una secuencia cambiada), `MSYS_NO_PATHCONV=1`, mensajes en inglés, imágenes fijadas por digest, y `respaldo.yml` que deja la salida como artefacto `demo-log`.
 8. **La página deja de repetir la demo:** `pages.yml` pasa a `workflow_run` y publica el artefacto de la corrida de `respaldo.yml`; mejoras de accesibilidad y contraste en la página.
 9. **La página deja de mostrar fechas y horas** de la corrida.
+10. **Las fechas salen del log en el origen** (`respaldo.yml`) y `pages.yml` falla si aparece una; job `keepalive` para el cron y reuso del log publicado si el artefacto expiró.
 
 ## Errores que aparecieron en el camino
 

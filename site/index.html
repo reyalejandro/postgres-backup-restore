@@ -5,14 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Verified Postgres Backups</title>
 <meta name="description" content="Encrypted PostgreSQL backups with age and S3, restored into an empty database and compared table by table on every CI run.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%232560c8'/%3E%3C/svg%3E">
 <style>
-:root{--bg:#f7f7f5;--fg:#1d1f21;--muted:#5b6168;--card:#fff;--line:#d9dcdf;--accent:#2560c8;--ok:#1f8a4c;--bad:#c0392b;--term:#15181c;--termfg:#d7dde3}
+:root{--bg:#f7f7f5;--fg:#1d1f21;--muted:#5b6168;--card:#fff;--line:#d9dcdf;--accent:#2560c8;--ok:#1a7f45;--bad:#c0392b;--term:#15181c;--termfg:#d7dde3}
 @media (prefers-color-scheme:dark){:root{--bg:#121416;--fg:#e6e8ea;--muted:#9aa2aa;--card:#1b1e21;--line:#2c3136;--accent:#6ea0ff;--ok:#4cc27e;--bad:#ff7a6b;--term:#0b0d0f}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header,main,footer{max-width:960px;margin:0 auto;padding:0 16px}
-nav{display:flex;gap:16px;padding:14px 0;border-bottom:1px solid var(--line);flex-wrap:wrap;align-items:center}
-nav strong{margin-right:auto}
+nav{display:flex;gap:12px;padding:14px 0;border-bottom:1px solid var(--line);align-items:center}
+nav strong{margin-right:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 a{color:var(--accent)}
 h1{font-size:clamp(1.6rem,4vw,2.3rem);line-height:1.2;margin:28px 0 8px}
 h2{margin:40px 0 10px;font-size:1.25rem}
@@ -21,7 +22,7 @@ h3{margin:24px 0 8px;font-size:1.1rem}
 .badges{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:16px 0}
 .diagram{overflow-x:auto}
-svg{width:100%;min-width:640px;height:auto;display:block}
+svg{width:100%;min-width:900px;height:auto;display:block}
 .st rect{fill:var(--card);stroke:var(--line);stroke-width:2}
 .st text,.lbl{fill:var(--fg);font:600 13px system-ui,sans-serif;text-anchor:middle}
 .sub{fill:var(--muted);font:12px system-ui,sans-serif;text-anchor:middle}
@@ -32,14 +33,14 @@ svg{width:100%;min-width:640px;height:auto;display:block}
 @keyframes dash{to{stroke-dashoffset:-16}}
 .bad rect{stroke:var(--bad)}.bad text{fill:var(--bad)}
 .good rect{stroke:var(--ok);--c:var(--ok)}.good text{fill:var(--ok)}
-pre{margin:0;background:var(--term);color:var(--termfg);padding:14px;border-radius:8px;overflow:auto;max-height:460px;font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
+pre{margin:0;background:var(--term);color:var(--termfg);padding:14px;border-radius:8px;overflow:auto;max-height:460px;font:14px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
 .table-wrap{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:14px}
 caption{text-align:left;color:var(--muted);padding:0 0 8px}
 th,td{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}
 th{background:var(--card)}
 code{font:0.92em ui-monospace,Consolas,monospace;background:var(--card);border:1px solid var(--line);border-radius:4px;padding:0 4px}
-pre code{background:none;border:0;padding:0}
+pre code{background:none;border:0;padding:0;font:inherit}
 ol li{margin:6px 0}
 footer{color:var(--muted);padding:32px 16px;font-size:14px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
@@ -47,12 +48,12 @@ footer{color:var(--muted);padding:32px 16px;font-size:14px}
 </head>
 <body>
 <header>
-<nav><strong>postgres-backup-restore</strong><a href="#home">Home</a><a href="#about">About</a><a href="https://github.com/reyalejandro/postgres-backup-restore">GitHub repo</a></nav>
+<nav><strong>postgres-backup-restore</strong><a href="#home">Home</a><a href="#about">About</a><a href="https://github.com/reyalejandro/postgres-backup-restore">Repository</a></nav>
 </header>
 <main>
 <section id="home">
 <h1>Encrypted Postgres backups that are actually restored</h1>
-<p class="lead">On every push to <code>main</code> and on a weekly schedule, GitHub Actions takes an encrypted backup of a PostgreSQL database, uploads it to S3, restores it into an empty database, checks that both are identical (columns, rows, content and sequences), and then checks that a backup whose bytes no longer match its stored SHA-256 is refused. GitHub pauses scheduled workflows after 60 days without repository activity, so the date and trigger of the run shown below are printed on its first line.</p>
+<p class="lead">On every push to <code>main</code> and on a weekly schedule, GitHub Actions takes an encrypted backup of a PostgreSQL database, uploads it to S3, restores it into an empty database, checks that both are identical (columns, rows, content and sequences), and then checks that a backup whose bytes no longer match its stored SHA-256 is refused. Each scheduled run re-enables its own workflow, so GitHub does not pause the weekly drill after 60 days without repository activity. The first line of the run shown below names its commit and trigger.</p>
 <div class="badges">
 <a href="https://github.com/reyalejandro/postgres-backup-restore/actions/workflows/respaldo.yml"><img src="https://github.com/reyalejandro/postgres-backup-restore/actions/workflows/respaldo.yml/badge.svg" alt="Backup and restore CI status"></a>
 <a href="https://github.com/reyalejandro/postgres-backup-restore/actions/workflows/pages.yml"><img src="https://github.com/reyalejandro/postgres-backup-restore/actions/workflows/pages.yml/badge.svg" alt="Pages build status"></a>
@@ -74,7 +75,7 @@ footer{color:var(--muted);padding:32px 16px;font-size:14px}
 <g class="st" style="animation-delay:6s"><rect x="480" y="190" width="160" height="60" rx="8"/><text x="560" y="216">pg_restore</text><text class="sub" x="560" y="236">into an empty DB</text></g>
 <g class="st good" style="animation-delay:7s"><rect x="710" y="190" width="170" height="60" rx="8"/><text x="795" y="216">rows + md5 equal</text><text class="sub" x="795" y="236">per table, both DBs</text></g>
 <path class="arrow" d="M100 250V282H232"/>
-<g class="bad"><rect x="240" y="266" width="240" height="30" rx="6" style="fill:var(--card);stroke-width:2"/><text x="360" y="286">hash mismatch → exit 2</text></g>
+<g class="bad"><rect x="240" y="266" width="240" height="30" rx="6" style="fill:var(--card);stroke-width:2"/><text class="lbl" x="360" y="286">hash mismatch → exit 2</text></g>
 </svg>
 </div>
 
@@ -127,7 +128,7 @@ footer{color:var(--muted);padding:32px 16px;font-size:14px}
 <caption>Practices and how they are applied</caption>
 <thead><tr><th scope="col">Practice</th><th scope="col">How it is applied</th></tr></thead>
 <tbody>
-<tr><td>Disaster-recovery drills</td><td>A full restore runs on every push to main and on a weekly schedule, even with no code changes (until GitHub pauses the schedule after 60 inactive days)</td></tr>
+<tr><td>Disaster-recovery drills</td><td>A full restore runs on every push to main and on a weekly schedule, even with no code changes (each scheduled run re-enables the workflow, so GitHub does not pause it after 60 inactive days)</td></tr>
 <tr><td>Restore testing</td><td>A backup only counts if the restored data matches the source, table by table</td></tr>
 <tr><td>Negative testing</td><td>A backup altered without updating its hash must be rejected with exit code 2, and a changed sequence must make the comparison fail</td></tr>
 <tr><td>Least privilege &amp; encryption</td><td>Backup side holds only the public key and an upload-only storage credential; container runs as non-root; workflows default to <code>contents: read</code></td></tr>
@@ -151,7 +152,7 @@ bash scripts/demo.sh</code></pre>
 <footer>Built by <a href="https://github.com/reyalejandro">Alejandro Rey</a> · page generated by GitHub Actions</footer>
 <script>
 fetch('last-run.txt',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.text()})
-  .then(t=>{document.getElementById('log').textContent=t.replace(/\b20[2-9]\d-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?(?: UTC)?)?/g,'').replace(/^#\s*·\s*/,'# ').trimEnd()})
+  .then(t=>{document.getElementById('log').textContent=t.trimEnd()})
   .catch(()=>{document.getElementById('log').textContent='No run log here. It is generated by GitHub Actions; see the Actions tab of the repo.'});
 </script>
 </body>

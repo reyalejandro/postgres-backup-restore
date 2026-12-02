@@ -9,7 +9,7 @@ on:
     paths-ignore: ['site/**', '**.md']
   pull_request:
     paths-ignore: ['site/**', '**.md']
-  schedule: # GitHub pausa los cron de repos públicos tras 60 días sin actividad
+  schedule: # el job keepalive evita que GitHub lo pause tras 60 días sin actividad
     - cron: '41 6 * * 0'
   workflow_dispatch:
 
@@ -21,6 +21,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # GitHub pausa los workflows programados tras 60 días sin actividad en el repo. Habilitar el
+  # workflow por API en cada corrida programada reinicia ese contador.
+  keepalive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/respaldo.yml/enable"
+
   recuperacion:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -36,12 +49,13 @@ jobs:
       - name: Respaldo, restauración y prueba de alteración
         run: |
           set -o pipefail
-          echo "# $(date -u '+%Y-%m-%d %H:%M UTC') · commit ${GITHUB_SHA::7} · trigger: ${GITHUB_EVENT_NAME} · GitHub Actions run ${GITHUB_RUN_ID}" | tee last-run.txt
-          { echo "$ bash scripts/demo.sh"; bash scripts/demo.sh 2>&1; } | tee -a last-run.txt
+          # El log se publica en la página: sin fecha ni hora (el nombre real del respaldo en S3 no cambia)
+          echo "# commit ${GITHUB_SHA::7} · trigger: ${GITHUB_EVENT_NAME} · GitHub Actions run ${GITHUB_RUN_ID}" | tee last-run.txt
+          { echo "$ bash scripts/demo.sh"; bash scripts/demo.sh 2>&1; } | sed -E 's/tienda-[0-9]{8}T[0-9]{6}Z/tienda-<timestamp>/g' | tee -a last-run.txt
       - name: Repetir la demo sin limpiar a mano (como en una PC)
         run: |
           set -o pipefail
-          { echo; echo "$ bash scripts/demo.sh   # second run, no manual cleanup: must also pass"; bash scripts/demo.sh 2>&1; } | tee -a last-run.txt
+          { echo; echo "$ bash scripts/demo.sh   # second run, no manual cleanup: must also pass"; bash scripts/demo.sh 2>&1; } | sed -E 's/tienda-[0-9]{8}T[0-9]{6}Z/tienda-<timestamp>/g' | tee -a last-run.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: demo-log

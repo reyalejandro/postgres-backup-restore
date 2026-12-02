@@ -45,8 +45,17 @@ jobs:
               -q '[.[] | select(.event != "pull_request")][0].databaseId')
           fi
           echo "Corrida de respaldo.yml: $RUN_ID"
-          gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n demo-log -D site
+          # El artefacto expira a los 90 días: si ya no está, se vuelve a publicar el log que ya estaba en la página
+          if ! gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n demo-log -D site; then
+            echo "Sin artefacto vigente: reuso el last-run.txt ya publicado"
+            curl -fsS https://reyalejandro.github.io/postgres-backup-restore/last-run.txt -o site/last-run.txt
+          fi
           test -s site/last-run.txt
+      - name: El log publicado no tiene fechas ni horas
+        run: |
+          if grep -nE '\b20[0-9]{2}(-[0-9]{2}-[0-9]{2}|[0-9]{4}T)|[0-9]{2}:[0-9]{2}' site/last-run.txt; then
+            echo "::error::site/last-run.txt tiene fechas u horas (arriba las líneas)"; exit 1
+          fi
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site

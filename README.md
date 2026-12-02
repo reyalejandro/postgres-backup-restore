@@ -11,7 +11,7 @@ Un respaldo que nunca se restauró es una suposición. Lo habitual es tener un `
 
 1. **Confidencialidad:** el respaldo sale cifrado del servidor. El servidor sólo tiene la clave pública de [age](https://github.com/FiloSottile/age): si lo comprometen, el atacante no puede leer los respaldos que ya están en S3.
 2. **Integridad:** cada archivo se sube con su SHA-256. Antes de restaurar se recalcula y, si no coincide, el script se niega (código de salida 2). Detecta corrupción o un archivo reemplazado sin actualizar la metadata; no autentica a quien escribe en el bucket (ver «Qué mejoraría»).
-3. **Recuperabilidad comprobada:** en cada push a `main`, en cada PR y todos los domingos el CI restaura el último respaldo en una base vacía y compara el resultado con el origen (columnas, filas, contenido y secuencias). GitHub pausa los `schedule` de repos públicos después de 60 días sin actividad: la primera línea del log publicado dice la fecha y el disparador de la corrida.
+3. **Recuperabilidad comprobada:** en cada push a `main`, en cada PR y todos los domingos el CI restaura el último respaldo en una base vacía y compara el resultado con el origen (columnas, filas, contenido y secuencias). GitHub pausa los `schedule` de repos públicos después de 60 días sin actividad; el job `keepalive` vuelve a habilitar el workflow en cada corrida programada para que eso no pase. La primera línea del log publicado dice el commit y el disparador de la corrida.
 
 Reproduce, con datos sintéticos, la práctica de respaldos cifrados con restauraciones de comprobación que llevo en la tienda online de Master Pet (negocio familiar, backend sobre PostgreSQL), **sin exponer su infraestructura**: no hay hosts, credenciales, nombres de servidores ni datos de clientes reales. Allí las herramientas son otras; acá el objetivo es mostrar el método completo en un entorno que cualquiera puede correr.
 
@@ -55,8 +55,8 @@ flowchart LR
 
 | Workflow | Cuándo | Qué hace |
 |---|---|---|
-| [`respaldo.yml`](.github/workflows/respaldo.yml) | Push a `main` y PR (salvo cambios sólo en `site/` o en `.md`), todos los domingos 06:41 UTC y a mano | ShellCheck de los scripts → `bash scripts/demo.sh` → la misma demo otra vez, para comprobar que se puede repetir sin limpiar a mano → sube la salida de las dos como artefacto `demo-log` → logs de los contenedores si falló → `docker compose down -v` siempre |
-| [`pages.yml`](.github/workflows/pages.yml) | Cuando termina bien `respaldo.yml` en `main` (push, cron o a mano; nunca un PR), push a `main` que toque `site/` o el workflow, y a mano | Baja el artefacto `demo-log` de esa corrida (o de la última exitosa en `main`) como `site/last-run.txt` y publica la página: la evidencia es la misma corrida del badge |
+| [`respaldo.yml`](.github/workflows/respaldo.yml) | Push a `main` y PR (salvo cambios sólo en `site/` o en `.md`), todos los domingos 06:41 UTC y a mano | ShellCheck de los scripts → `bash scripts/demo.sh` → la misma demo otra vez, para comprobar que se puede repetir sin limpiar a mano → sube la salida de las dos como artefacto `demo-log`, sin fechas ni horas (el nombre del respaldo queda como `tienda-<timestamp>`) → logs de los contenedores si falló. En el cron, el job `keepalive` vuelve a habilitar el workflow → `docker compose down -v` siempre |
+| [`pages.yml`](.github/workflows/pages.yml) | Cuando termina bien `respaldo.yml` en `main` (push, cron o a mano; nunca un PR), push a `main` que toque `site/` o el workflow, y a mano | Baja el artefacto `demo-log` de esa corrida (o de la última exitosa en `main`) como `site/last-run.txt` (si el artefacto ya expiró, reusa el `last-run.txt` publicado), falla si el log tiene fechas u horas y publica la página: la evidencia es la misma corrida del badge |
 
 ## Inicio rápido
 
@@ -140,7 +140,7 @@ docs/paso-a-paso.md    cómo se arma el proyecto de 0 a 100
 
 | Metodología o práctica | Cómo se aplica en este repo |
 |---|---|
-| Pruebas de recuperación ante desastres (DR drills) | El workflow restaura el respaldo en cada push a `main` y además todos los domingos con `schedule`, aunque nadie toque el código (GitHub pausa el `schedule` tras 60 días sin actividad en el repo) |
+| Pruebas de recuperación ante desastres (DR drills) | El workflow restaura el respaldo en cada push a `main` y además todos los domingos con `schedule`, aunque nadie toque el código (el job `keepalive` evita que GitHub pause el `schedule` tras 60 días sin actividad en el repo) |
 | Respaldo verificado (restore testing) | Un respaldo sólo cuenta como bueno si la restauración es idéntica al origen: columnas, filas y `md5` de cada tabla, y secuencias |
 | Prueba negativa | La demo altera un respaldo a propósito y exige que la restauración lo rechace con código 2, y cambia una secuencia en el destino y exige que la comparación falle |
 | Cifrado de extremo a extremo y mínimo privilegio | `respaldar.sh` sólo usa la clave pública y una credencial con `s3:PutObject`; la configuración del bucket va aparte (`preparar-bucket.sh`, otra credencial); la privada sólo la pide `restaurar.sh`. En la demo el mismo contenedor hace las dos cosas y monta `./claves` en modo lectura; en producción la privada no va al servidor. El contenedor corre como usuario `postgres`, no root. El workflow tiene `permissions: contents: read` y `persist-credentials: false`; sólo el job de publicación de la página recibe `pages: write` e `id-token: write`, y el que baja el artefacto, `actions: read`; la página nunca publica artefactos de un PR |
