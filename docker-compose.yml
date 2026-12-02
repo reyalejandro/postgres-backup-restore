@@ -2,7 +2,7 @@
 # herramienta de respaldo. En producción el S3 sería AWS S3 u otro compatible con versionado y ciclo de vida.
 services:
   origen:
-    image: postgres:18.7-bookworm
+    image: postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
     environment:
       POSTGRES_DB: tienda
       POSTGRES_USER: tienda
@@ -15,7 +15,7 @@ services:
       retries: 30
 
   destino:
-    image: postgres:18.7-bookworm
+    image: postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
     environment:
       POSTGRES_DB: tienda
       POSTGRES_USER: tienda
@@ -26,7 +26,7 @@ services:
       retries: 30
 
   s3:
-    image: motoserver/moto:5.2.6
+    image: motoserver/moto:5.2.6@sha256:344e076f31ad1f5ff1ec4492f741e7d42911d1c7a1ef9b1590f56c340b968513
 
   respaldo:
     build: .
@@ -45,5 +45,5 @@ services:
       AWS_DEFAULT_REGION: us-east-1
       AGE_PUBLICA: ${AGE_PUBLICA:?Falta AGE_PUBLICA}
     volumes:
-      - ./claves:/claves:ro # la clave privada sólo se monta para restaurar
+      - ./claves:/claves:ro # en la demo el mismo contenedor respalda y restaura, así que ve la privada; en producción el servidor que respalda no la tiene
     entrypoint: ["sleep", "infinity"]

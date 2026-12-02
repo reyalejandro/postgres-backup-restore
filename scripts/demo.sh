@@ -2,14 +2,16 @@
 # Demostración de punta a punta con un solo comando (es lo mismo que corre el CI):
 #   0. borra contenedores y volúmenes de una corrida anterior, para poder repetirla
 #   1. genera un par de claves age (la privada queda sólo en ./claves)
-#   2. levanta la base de origen con datos, una base vacía y el almacenamiento S3
-#   3. respalda, restaura en la base vacía y compara las dos tabla por tabla
+#   2. levanta la base de origen con datos, una base vacía y el almacenamiento S3, y prepara el bucket
+#   3. respalda, restaura en la base vacía y compara las dos (y comprueba que la comparación detecta diferencias)
 #   4. altera el respaldo a propósito y comprueba que la restauración lo rechaza
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Git Bash en Windows convierte argumentos como /claves/... en C:/Program Files/Git/claves/... al pasarlos a docker.exe
+export MSYS_NO_PATHCONV=1
 mkdir -p claves
-export PG_CLAVE="${PG_CLAVE:-$(openssl rand -hex 16)}" S3_ACCESS_KEY=emulador S3_SECRET_KEY=emulador
-export AGE_PUBLICA=placeholder
+PG_CLAVE=$(openssl rand -hex 16)
+export PG_CLAVE S3_ACCESS_KEY=emulador S3_SECRET_KEY=emulador AGE_PUBLICA=placeholder
 
 # Siempre desde cero: sin esto, una segunda corrida reusa el volumen de la base (contraseña vieja, tablas ya
 # restauradas en destino) y falla. En el CI no hace nada porque el runner es nuevo.
@@ -19,20 +21,29 @@ docker compose build -q respaldo
 [ -s claves/respaldo.agekey ] || docker compose run --rm --no-deps -T --entrypoint age-keygen respaldo 2>/dev/null > claves/respaldo.agekey
 AGE_PUBLICA=$(grep -o 'age1[0-9a-z]*' claves/respaldo.agekey)
 export AGE_PUBLICA
-echo "Clave pública: ${AGE_PUBLICA}"
+echo "Public key: ${AGE_PUBLICA}"
 
 docker compose up -d --wait origen destino s3
 docker compose up -d respaldo
 ejecutar() { docker compose exec -T respaldo "$@"; }
 
-echo "== 1. Respaldo cifrado"
+echo "== 0. Bucket setup (once, with an admin credential; Moto does not enforce IAM)"
+ejecutar env AWS_ACCESS_KEY_ID=admin-emulador AWS_SECRET_ACCESS_KEY=admin-emulador preparar-bucket.sh
+echo "== 1. Encrypted backup"
 ejecutar respaldar.sh origen
-echo "== 2. Restauración en una base vacía"
+echo "== 2. Restore into an empty database"
 ejecutar restaurar.sh destino /claves/respaldo.agekey
-echo "== 3. Comparación origen / destino"
+echo "== 3. Compare source and restored database"
 ejecutar comparar.sh origen destino
+echo "== 3b. The comparison must catch a difference (advance a sequence in the restored DB)"
+ejecutar psql -h destino -qtAc "SELECT nextval('pedidos_id_seq')" >/dev/null
+if ejecutar comparar.sh origen destino >/dev/null 2>&1; then
+  echo "The comparison did NOT notice the difference" >&2
+  exit 1
+fi
+echo "Difference detected, as expected."
 
-echo "== 4. Un respaldo alterado tiene que ser rechazado"
+echo "== 4. A tampered backup must be refused"
 # shellcheck disable=SC2016 # las variables se expanden adentro del contenedor, no acá
 ejecutar bash -c '
   s3() { aws --endpoint-url "$S3_ENDPOINT" "$@"; }
@@ -46,10 +57,10 @@ ejecutar restaurar.sh destino /claves/respaldo.agekey
 codigo=$?
 set -e
 if [ "$codigo" = 2 ]; then
-  echo "Rechazado como corresponde (código 2)."
+  echo "Refused as expected (exit code 2)."
 else
-  echo "El respaldo alterado NO fue rechazado (código ${codigo})" >&2
+  echo "The tampered backup was NOT refused (exit code ${codigo})" >&2
   exit 1
 fi
 
-echo "Demostración completa: respaldo cifrado, restauración idéntica y detección de alteraciones."
+echo "Demo complete: encrypted backup, identical restore, and corrupted backups refused."
