@@ -36,7 +36,7 @@ mkdir postgres-backup-restore && cd postgres-backup-restore && git init
 
 ## 3. Datos de ejemplo: `datos/semilla.sql`
 
-Tres tablas de una tienda (`productos`, `pedidos`, `pedido_items`) con claves primarias, foráneas y `CHECK`, cargadas con `generate_series`: 500 productos, dos mil pedidos y dos mil ítems. Es lo justo para que la comparación del final tenga algo que comparar (filas, contenido y dos secuencias `serial`).
+Tres tablas de una tienda (`productos`, `pedidos`, `pedido_items`) con claves primarias, foráneas y `CHECK`, cargadas con `generate_series(1, 500)` (productos) y `generate_series(1, 2000)` (pedidos y un ítem por pedido). Es lo justo para que la comparación del final tenga algo que comparar (filas, contenido y dos secuencias `serial`).
 
 No se corre a mano: el contenedor oficial de PostgreSQL ejecuta todo lo que haya en `/docker-entrypoint-initdb.d/` la primera vez que arranca con un volumen vacío, y el paso 5 monta este archivo ahí.
 
@@ -127,13 +127,13 @@ Restore identical to source (columns, rows, content and sequences).
 
 Es lo que corre el CI. En orden:
 
-1. `cd` a la raíz del repo, `export MSYS_NO_PATHCONV=1` (ver [«Qué salió mal y cómo lo resolví» del README](../README.md#qué-salió-mal-y-cómo-lo-resolví)), `mkdir -p claves`.
+1. `cd` a la raíz del repo, `export MSYS_NO_PATHCONV=1` (Git Bash en Windows reescribe rutas como `/claves/...`), `mkdir -p claves`.
 2. Contraseña de PostgreSQL nueva con `openssl rand -hex 16`; credenciales de relleno para Moto; `AGE_PUBLICA=placeholder` para que Compose pueda leer el archivo antes de tener la clave.
 3. `docker compose down -v --remove-orphans`: empieza siempre de cero, para que se pueda repetir.
 4. `docker compose build -q respaldo` y, si no existe `claves/respaldo.agekey`, lo genera con `age-keygen` dentro del contenedor. Saca la clave pública con `grep -o 'age1[0-9a-z]*'` y la imprime (`Public key: age1…`). La clave se reutiliza en las corridas siguientes.
 5. `docker compose up -d --wait origen destino s3` y después `up -d respaldo`.
-6. Corre dentro del contenedor, con `docker compose exec -T`: `preparar-bucket.sh` (con otra credencial, `admin-emulador`), `respaldar.sh origen`, `restaurar.sh destino /claves/respaldo.agekey` y `comparar.sh origen destino`.
-7. **Prueba negativa de la comparación:** avanza `pedidos_id_seq` en el destino con `nextval` y exige que `comparar.sh` ahora falle (`Difference detected, as expected.`).
+6. Corre dentro del contenedor, con `docker compose exec -T`: `preparar-bucket.sh` (con otra credencial, `admin-emulador`), `respaldar.sh origen`, `restaurar.sh destino /claves/respaldo.agekey` y `comparar.sh origen destino`. Después de `preparar-bucket.sh` lee el versionado y las reglas de ciclo de vida del bucket y exige que sean las configuradas.
+7. **Prueba negativa de la comparación:** cambia el `stock` de un producto en el destino y exige que `comparar.sh` falle; lo vuelve atrás y exige que la comparación dé idéntica; después avanza `pedidos_id_seq` con `nextval` y exige que falle otra vez (`Difference detected (...), as expected.`).
 8. **Prueba de alteración:** baja el último respaldo, le agrega un byte, lo vuelve a subir con el SHA-256 **viejo** en la metadata y corre `restaurar.sh`: tiene que salir con código 2 (`Refused as expected (exit code 2).`).
 
 Correrlo:
@@ -186,7 +186,7 @@ gh run watch <id> -R <usuario>/postgres-backup-restore --exit-status
 ## 9. La página: `site/index.html` y `.github/workflows/pages.yml`
 
 - **`site/index.html`**: un solo archivo HTML con CSS y JavaScript adentro, sin frameworks ni CDNs, en inglés. Explica el flujo y muestra la salida de la última corrida: hace `fetch('last-run.txt')` y la pone con `textContent` (nunca `innerHTML`, así el log no puede inyectar HTML). El log ya llega sin fechas ni horas desde `respaldo.yml`.
-- **`pages.yml`**: corre cuando termina bien `respaldo.yml` en `main` (`workflow_run`), cuando un push a `main` toca `site/` o el propio workflow, y a mano. El job `construir` sólo acepta corridas exitosas que no vengan de un PR, baja el artefacto `demo-log` con `gh run download` (si no vino de `workflow_run`, busca la última corrida exitosa de `main` con `gh run list`; si el artefacto ya expiró a los 90 días, baja con `curl` el `last-run.txt` ya publicado), comprueba que `site/last-run.txt` no esté vacío ni tenga fechas u horas (un `grep` que hace fallar el job) y sube `site/` con `actions/upload-pages-artifact`. El job `publicar` es el único con `pages: write` e `id-token: write` y despliega con `actions/deploy-pages`.
+- **`pages.yml`**: corre cuando termina bien `respaldo.yml` en `main` (`workflow_run`), cuando un push a `main` toca `site/` o el propio workflow, y a mano. El job `construir` sólo acepta corridas exitosas que no vengan de un PR, baja el artefacto `demo-log` con `gh run download` (si no vino de `workflow_run`, busca la última corrida exitosa de `main` con `gh run list`, salvo en un push para el que `respaldo.yml` también corre: ahí no publica nada y deja que publique la corrida que dispara ese commit al terminar; si el artefacto ya expiró a los 90 días, baja con `curl` el `last-run.txt` ya publicado), comprueba que `site/last-run.txt` no esté vacío ni tenga fechas u horas (un `grep` que hace fallar el job) y sube `site/` con `actions/upload-pages-artifact`. El job `publicar` es el único con `pages: write` e `id-token: write` y despliega con `actions/deploy-pages`.
 
 Para que funcione, en GitHub: **Settings → Pages → Source: GitHub Actions** (crea el entorno `github-pages`). Así la página no repite la demo: muestra la misma corrida que el badge.
 
@@ -214,7 +214,3 @@ El orden de arriba es el recomendado para reconstruirlo. El historial real fue a
 8. **La página deja de repetir la demo:** `pages.yml` pasa a `workflow_run` y publica el artefacto de la corrida de `respaldo.yml`; mejoras de accesibilidad y contraste en la página.
 9. **La página deja de mostrar fechas y horas** de la corrida.
 10. **Las fechas salen del log en el origen** (`respaldo.yml`) y `pages.yml` falla si aparece una; job `keepalive` para el cron y reuso del log publicado si el artefacto expiró.
-
-## Errores que aparecieron en el camino
-
-Están en un solo lugar: [«Qué salió mal y cómo lo resolví» del README](../README.md#qué-salió-mal-y-cómo-lo-resolví).

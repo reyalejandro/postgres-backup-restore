@@ -53,7 +53,7 @@ footer{color:var(--muted);padding:32px 16px;font-size:14px}
 <main>
 <section id="home">
 <h1>Encrypted Postgres backups that are actually restored</h1>
-<p class="lead">On every push to <code>main</code> and on a weekly schedule, GitHub Actions takes an encrypted backup of a PostgreSQL database, uploads it to S3, restores it into an empty database, checks that both are identical (columns, rows, content and sequences), and then checks that a backup whose bytes no longer match its stored SHA-256 is refused. Each scheduled run re-enables its own workflow, so GitHub does not pause the weekly drill after 60 days without repository activity. The first line of the run shown below names its commit and trigger.</p>
+<p class="lead">On every push to <code>main</code> that changes code and on a weekly schedule, GitHub Actions takes an encrypted backup of a PostgreSQL database, uploads it to S3, restores it into an empty database, checks that both are identical (columns, rows, content and sequences), and then checks that a backup whose bytes no longer match its stored SHA-256 is refused. Each scheduled run re-enables its own workflow, so GitHub does not pause the weekly drill after 60 days without repository activity. The first line of the run shown below names its commit and trigger.</p>
 <div class="badges">
 <a href="https://github.com/reyalejandro/postgres-backup-restore/actions/workflows/respaldo.yml"><img src="https://github.com/reyalejandro/postgres-backup-restore/actions/workflows/respaldo.yml/badge.svg" alt="Backup and restore CI status"></a>
 <a href="https://github.com/reyalejandro/postgres-backup-restore/actions/workflows/pages.yml"><img src="https://github.com/reyalejandro/postgres-backup-restore/actions/workflows/pages.yml/badge.svg" alt="Pages build status"></a>
@@ -96,7 +96,7 @@ footer{color:var(--muted);padding:32px 16px;font-size:14px}
 <li><strong>Bucket setup</strong> (<code>preparar-bucket.sh</code>, once, with an admin credential): versioning, plus lifecycle rules that expire backups after 30 days, delete old versions 30 days after that and clean up leftover delete markers. The backup server only needs <code>s3:PutObject</code>, so it cannot shorten retention.</li>
 <li><strong>Backup</strong> (<code>respaldar.sh</code>): runs <code>pg_dump --format=custom | age -r</code> with <code>pipefail</code>, rejects files under 1 KiB and uploads with <code>--metadata sha256=…</code>.</li>
 <li><strong>Restore</strong> (<code>restaurar.sh</code>): downloads the newest object, recomputes SHA-256, exits with code 2 on mismatch, otherwise decrypts and runs <code>pg_restore --exit-on-error</code>.</li>
-<li><strong>Compare</strong> (<code>comparar.sh</code>): columns of every table, row count and an md5 of the content of every table found in <code>information_schema</code>, and the value of every sequence, source vs. restored. The demo then advances a sequence in the restored DB and requires the comparison to fail.</li>
+<li><strong>Compare</strong> (<code>comparar.sh</code>): columns of every table, row count and an md5 of the content of every table found in <code>information_schema</code>, and the value of every sequence, source vs. restored. The demo then changes a row in the restored DB and requires the comparison to fail, reverts it and requires a match, and advances a sequence and requires it to fail again.</li>
 <li><strong>Corruption test:</strong> appends one byte to the stored backup, keeps the old hash, and requires the restore to fail with code 2. The hash lives in the object metadata, so this catches corruption or a replaced file, not an attacker who can write both the file and its metadata; signing backups or keeping hashes outside the bucket would be the next step.</li>
 </ol>
 
@@ -116,7 +116,7 @@ footer{color:var(--muted);padding:32px 16px;font-size:14px}
 <tr><td>sha256sum, md5, openssl rand</td><td>Hashing and randomness utilities</td><td>File fingerprint, per-table fingerprint, random DB password</td><td>Detect corrupted or swapped files; no fixed secrets in the repo</td></tr>
 <tr><td>Docker &amp; Docker Compose</td><td>Containers and multi-container definitions</td><td>Builds the tool image and runs the four services</td><td>Same environment on any laptop and in CI</td></tr>
 <tr><td>Bash &amp; ShellCheck</td><td>Unix shell and its static analyzer</td><td>Four scripts with <code>set -euo pipefail</code>; lint gate in CI</td><td>Catch quoting and logic bugs before production</td></tr>
-<tr><td>GitHub Actions</td><td>CI/CD service</td><td>Lint + full demo on every push to main, every PR and weekly; publishes that run's log on this page</td><td>Automatic, scheduled restore drills</td></tr>
+<tr><td>GitHub Actions</td><td>CI/CD service</td><td>Lint + full demo on every push to main or PR that changes code, and weekly; publishes that run's log on this page</td><td>Automatic, scheduled restore drills</td></tr>
 <tr><td>grep, cut, stat, date, tee</td><td>Standard Unix utilities</td><td>Extract the public key, split hashes, size check, timestamped names, save the run log for this page</td><td>Small composable steps, no extra dependencies</td></tr>
 <tr><td>ubuntu-24.04 runner</td><td>GitHub-hosted Linux VM with a pinned version</td><td>Runs both workflows; ships Docker, Compose and ShellCheck</td><td>A clean CI machine on every run</td></tr>
 <tr><td>GitHub Pages</td><td>Static hosting</td><td>Serves this page and the latest run log</td><td>Public live demo without a server</td></tr>
@@ -128,9 +128,9 @@ footer{color:var(--muted);padding:32px 16px;font-size:14px}
 <caption>Practices and how they are applied</caption>
 <thead><tr><th scope="col">Practice</th><th scope="col">How it is applied</th></tr></thead>
 <tbody>
-<tr><td>Disaster-recovery drills</td><td>A full restore runs on every push to main and on a weekly schedule, even with no code changes (each scheduled run re-enables the workflow, so GitHub does not pause it after 60 inactive days)</td></tr>
+<tr><td>Disaster-recovery drills</td><td>A full restore runs on every push to main that changes code and on a weekly schedule, even with no code changes (each scheduled run re-enables the workflow, so GitHub does not pause it after 60 inactive days)</td></tr>
 <tr><td>Restore testing</td><td>A backup only counts if the restored data matches the source, table by table</td></tr>
-<tr><td>Negative testing</td><td>A backup altered without updating its hash must be rejected with exit code 2, and a changed sequence must make the comparison fail</td></tr>
+<tr><td>Negative testing</td><td>A backup altered without updating its hash must be rejected with exit code 2, and a changed row or sequence must make the comparison fail</td></tr>
 <tr><td>Least privilege &amp; encryption</td><td>Backup side holds only the public key and an upload-only storage credential; container runs as non-root; workflows default to <code>contents: read</code></td></tr>
 <tr><td>DevSecOps / shift-left</td><td>ShellCheck gates the pipeline; secrets are git-ignored or generated per run</td></tr>
 <tr><td>Supply-chain pinning</td><td>GitHub Actions pinned by commit SHA; container images pinned by digest</td></tr>

@@ -3,7 +3,8 @@
 #   0. borra contenedores y volúmenes de una corrida anterior, para poder repetirla
 #   1. genera un par de claves age (la privada queda sólo en ./claves)
 #   2. levanta la base de origen con datos, una base vacía y el almacenamiento S3, y prepara el bucket
-#   3. respalda, restaura en la base vacía y compara las dos (y comprueba que la comparación detecta diferencias)
+#   3. respalda, restaura en la base vacía y compara las dos (y comprueba que la comparación detecta una fila y una
+#      secuencia cambiadas)
 #   4. altera el respaldo a propósito y comprueba que la restauración lo rechaza
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -29,19 +30,36 @@ ejecutar() { docker compose exec -T respaldo "$@"; }
 
 echo "== 0. Bucket setup (once, with an admin credential; Moto does not enforce IAM)"
 ejecutar env AWS_ACCESS_KEY_ID=admin-emulador AWS_SECRET_ACCESS_KEY=admin-emulador preparar-bucket.sh
+# Leer lo que quedó aplicado, no confiar en que los put no fallaron en silencio
+# shellcheck disable=SC2016 # las variables se expanden adentro del contenedor, no acá
+ejecutar env AWS_ACCESS_KEY_ID=admin-emulador AWS_SECRET_ACCESS_KEY=admin-emulador bash -c '
+  s3() { aws --endpoint-url "$S3_ENDPOINT" s3api "$@" --bucket "$S3_BUCKET" --output text; }
+  v=$(s3 get-bucket-versioning --query Status)
+  r=$(s3 get-bucket-lifecycle-configuration --query "Rules[].[ID,Status,Expiration.Days,NoncurrentVersionExpiration.NoncurrentDays,Expiration.ExpiredObjectDeleteMarker]" | tr -s "[:space:]" " ")
+  echo "Applied: versioning ${v}; lifecycle: ${r}"
+  if [ "$v" != Enabled ] || [ "$r" != "retencion-30-dias Enabled 30 30 None limpiar-delete-markers Enabled None None True " ]; then
+    echo "The bucket does NOT have the expected versioning and lifecycle rules" >&2; exit 1
+  fi'
 echo "== 1. Encrypted backup"
 ejecutar respaldar.sh origen
 echo "== 2. Restore into an empty database"
 ejecutar restaurar.sh destino /claves/respaldo.agekey
 echo "== 3. Compare source and restored database"
 ejecutar comparar.sh origen destino
-echo "== 3b. The comparison must catch a difference (advance a sequence in the restored DB)"
+echo "== 3b. The comparison must catch a changed row and an advanced sequence in the restored DB"
+debe_fallar() {
+  if ejecutar comparar.sh origen destino >/dev/null 2>&1; then
+    echo "The comparison did NOT notice the difference ($1)" >&2
+    exit 1
+  fi
+  echo "Difference detected ($1), as expected."
+}
+ejecutar psql -h destino -qc "UPDATE productos SET stock = stock + 1 WHERE id = 1"
+debe_fallar "changed row"
+ejecutar psql -h destino -qc "UPDATE productos SET stock = stock - 1 WHERE id = 1"
+ejecutar comparar.sh origen destino >/dev/null # vuelta atrás: tiene que dar idéntica de nuevo
 ejecutar psql -h destino -qtAc "SELECT nextval('pedidos_id_seq')" >/dev/null
-if ejecutar comparar.sh origen destino >/dev/null 2>&1; then
-  echo "The comparison did NOT notice the difference" >&2
-  exit 1
-fi
-echo "Difference detected, as expected."
+debe_fallar "advanced sequence"
 
 echo "== 4. A tampered backup must be refused"
 # shellcheck disable=SC2016 # las variables se expanden adentro del contenedor, no acá
